@@ -1,0 +1,11 @@
+groups:
+  - name: aplikasi
+    rules:
+      - alert: LayananBackendMati
+        expr: up{job="aplikasi"} == 0
+        for: 1m
+        labels:
+          severity: kritis
+        annotations:
+          summary: "Layanan backend tidak bisa dijangkau oleh Prometheus"
+          action: "Jalankan 'docker compose ps' untuk cek status container, lalu periksa 'docker compose logs backend'"
