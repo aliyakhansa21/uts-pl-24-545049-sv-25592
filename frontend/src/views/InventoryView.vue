@@ -271,8 +271,7 @@ onMounted(() => {
     </Transition>
 
     <!-- ===== HEADER / NAVBAR ===== -->
-    <header class="sticky top-0 z-40 border-b border-[rgba(255,105,180,0.12)]"
-            style="background: rgba(13, 0, 26, 0.85); backdrop-filter: blur(16px);">
+    <header class="sticky top-0 z-40 border-b border-[rgba(255,105,180,0.12)] modal-glass-panel">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex items-center justify-between h-16">
           <!-- Brand -->
@@ -358,7 +357,7 @@ onMounted(() => {
                 Loc
               </span>
             </div>
-            <p class="font-pixel text-lg sm:text-xl text-white" style="text-shadow: 0 0 10px rgba(200,162,255,0.4)">{{ uniqueLocations }}</p>
+            <p class="font-pixel text-lg sm:text-xl text-white glow-lavender">{{ uniqueLocations }}</p>
             <p class="text-[0.7rem] text-[#c8a2ff]/40 mt-1">Lokasi Gudang</p>
           </div>
 
@@ -368,12 +367,12 @@ onMounted(() => {
               <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#ff4060]/20 to-[#ff0040]/10 flex items-center justify-center border border-[rgba(255,64,96,0.15)]">
                 <AlertTriangle class="w-4 h-4 text-[#ff6b8a]" />
               </div>
-              <span class="stat-badge" style="background:rgba(255,64,96,0.12);color:#ff6b8a;border:1px solid rgba(255,64,96,0.2)">
+              <span class="stat-badge stat-badge-danger">
                 <Star class="w-2.5 h-2.5" />
                 Alert
               </span>
             </div>
-            <p class="font-pixel text-lg sm:text-xl text-white" style="text-shadow: 0 0 10px rgba(255,64,96,0.4)">{{ lowStockItems }}</p>
+            <p class="font-pixel text-lg sm:text-xl text-white glow-danger">{{ lowStockItems }}</p>
             <p class="text-[0.7rem] text-[#c8a2ff]/40 mt-1">Stok Rendah (≤5)</p>
           </div>
         </div>

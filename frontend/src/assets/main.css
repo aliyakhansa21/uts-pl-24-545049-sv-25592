@@ -377,3 +377,34 @@
   0% { opacity: 0; transform: translateY(-16px) scale(0.95); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+.modal-glass-panel {
+  background: rgba(13, 0, 26, 0.85);
+  backdrop-filter: blur(16px);
+}
+
+.glow-lavender {
+  text-shadow: 0 0 10px rgba(200, 162, 255, 0.4);
+}
+
+.glow-danger {
+  text-shadow: 0 0 10px rgba(255, 64, 96, 0.4);
+}
+
+.stat-badge-danger {
+  background: rgba(255, 64, 96, 0.12);
+  color: #ff6b8a;
+  border: 1px solid rgba(255, 64, 96, 0.2);
+}
+
+.delay-05s {
+  animation-delay: 0.5s;
+}
+
+.delay-1s {
+  animation-delay: 1s;
+}
+
+.delay-15s {
+  animation-delay: 1.5s;
+}

@@ -59,13 +59,13 @@ const handleLogin = async () => {
         <Star class="w-6 h-6 text-[#ff69b4] animate-pulse" />
         </div>
         <div class="fixed top-[25%] right-[12%] opacity-15 pointer-events-none">
-        <Sparkles class="w-8 h-8 text-[#00e5ff] animate-pulse" style="animation-delay: 1s" />
+        <Sparkles class="w-8 h-8 text-[#00e5ff] animate-pulse delay-1s" />
         </div>
         <div class="fixed bottom-[15%] left-[15%] opacity-15 pointer-events-none">
-        <Star class="w-5 h-5 text-[#c8a2ff] animate-pulse" style="animation-delay: 0.5s" />
+        <Star class="w-5 h-5 text-[#c8a2ff] animate-pulse delay-05s" />
         </div>
         <div class="fixed bottom-[30%] right-[8%] opacity-20 pointer-events-none">
-        <Sparkles class="w-6 h-6 text-[#ff69b4] animate-pulse" style="animation-delay: 1.5s" />
+        <Sparkles class="w-6 h-6 text-[#ff69b4] animate-pulse delay-15s" />
         </div>
 
         <div class="w-full max-w-md">
