@@ -1,22 +1,17 @@
-version: '3.8'
-
 services:
   db:
-    image: mysql:8.0
+    image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
     container_name: db_inventaris
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: ${DB_DATABASE}
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
       MYSQL_USER: ${DB_USERNAME}
       MYSQL_PASSWORD: ${DB_PASSWORD}
-    ports:
-      - "3306:3306"
     volumes:
       - db_data:/var/lib/mysql
     networks:
       - inventaris_network
-    # --- TAMBAHAN TUGAS 6: Healthcheck & Limit Log untuk DB ---
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
@@ -35,7 +30,7 @@ services:
     container_name: backend_inventaris
     restart: unless-stopped
     ports:
-      - "8000:80"
+      - "127.0.0.1:8000:8000"
     environment:
       APP_KEY: ${APP_KEY}
       APP_DEBUG: ${APP_DEBUG}
@@ -47,19 +42,15 @@ services:
       DB_DATABASE: ${DB_DATABASE}
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
-      # --- TAMBAHAN TUGAS 6: Log ke stdout ---
-      LOG_CHANNEL: stderr 
-      SERVER_NAME: :80
+      LOG_CHANNEL: stderr
+      SERVER_NAME: ":8000"
     depends_on:
-      # --- TAMBAHAN TUGAS 6: Menunggu DB Healthy ---
       db:
         condition: service_healthy
     networks:
       - inventaris_network
-    # --- TAMBAHAN TUGAS 6: Healthcheck & Limit Log untuk Backend ---
     healthcheck:
-      # Karena port internal container adalah 80, kita hit ke http://localhost/health
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost/health || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:8000/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -77,20 +68,18 @@ services:
     container_name: frontend_inventaris
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:8080"
     depends_on:
       - backend
     networks:
       - inventaris_network
-  
+
   prometheus:
     image: prom/prometheus:v2.53.0
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./alerts.yml:/etc/prometheus/alerts.yml:ro
       - prom-data:/prometheus
-    ports:
-      - "9090:9090"
     networks:
       - inventaris_network
 
@@ -101,7 +90,7 @@ services:
     volumes:
       - grafana-data:/var/lib/grafana
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
     networks:
@@ -114,8 +103,6 @@ services:
       - /var/run:/var/run:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
-    ports:
-      - "8081:8080"
     networks:
       - inventaris_network
 
