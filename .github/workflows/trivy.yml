@@ -1,0 +1,39 @@
+name: Trivy Security Scan
+
+on:
+  push:
+    branches: ["main", "dev"]
+  schedule:
+    # Setiap Senin pukul 03:00 UTC (10:00 WIB)
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build backend image
+        run: docker build -t uts-kepl-backend:scan ./backend
+
+      - name: Build frontend image
+        run: docker build --build-arg VITE_API_URL=http://localhost:8000/api -t uts-kepl-frontend:scan ./frontend
+
+      - name: Scan backend image (CRITICAL & HIGH, ignore unfixed)
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --format table --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 uts-kepl-backend:scan
+
+      - name: Scan frontend image (CRITICAL & HIGH, ignore unfixed)
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --format table --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 uts-kepl-frontend:scan
