@@ -27,7 +27,8 @@ ENV SERVER_NAME=":8000" \
     XDG_DATA_HOME="/data" \
     XDG_CONFIG_HOME="/config"
 
-RUN addgroup -g 10001 -S appgroup \
+RUN apk upgrade --no-cache \
+    && addgroup -g 10001 -S appgroup \
     && adduser -u 10001 -S -D -G appgroup appuser
 
 COPY --chown=appuser:appgroup --from=builder /app /app

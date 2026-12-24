@@ -13,7 +13,8 @@ RUN npm run build
 # Tahap 2: Serve menggunakan Nginx Alpine non-root (dikunci digest, 1.31.11)
 FROM nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 
-RUN sed -i 's|/run/nginx.pid|/tmp/nginx.pid|g; s|/var/run/nginx.pid|/tmp/nginx.pid|g' /etc/nginx/nginx.conf \
+RUN apk upgrade --no-cache \
+    && sed -i 's|/run/nginx.pid|/tmp/nginx.pid|g; s|/var/run/nginx.pid|/tmp/nginx.pid|g' /etc/nginx/nginx.conf \
     && sed -i '/^user[[:space:]]\+nginx;/d' /etc/nginx/nginx.conf \
     && mkdir -p /var/cache/nginx /var/log/nginx /etc/nginx/conf.d \
     && chown -R nginx:nginx /var/cache/nginx /var/log/nginx /etc/nginx/conf.d
