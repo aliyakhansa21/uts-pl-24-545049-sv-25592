@@ -1,0 +1,311 @@
+openapi: 3.0.3
+info:
+  title: API Peminjaman Barang — Inventaris KEPL
+  version: 1.0.0
+  description: >
+    Spesifikasi OpenAPI untuk fitur Peminjaman Barang (`loans`) yang ditambahkan
+    di atas API inventaris Laravel + Sanctum yang sudah ada.
+    Semua endpoint di bawah ini berada pada grup middleware `auth:sanctum` di `backend/routes/api.php`.
+servers:
+  - url: http://localhost:8000/api
+    description: Backend lokal via Docker Compose (port 8000:80)
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Loans
+    description: Operasi daftar pinjaman aktif, peminjaman, dan pengembalian barang.
+
+paths:
+  /loans:
+    get:
+      tags: [Loans]
+      summary: Ambil daftar peminjaman aktif milik user yang login
+      description: >
+        Mengembalikan seluruh baris `loans` milik user terautentikasi yang masih aktif
+        (`returned_at IS NULL`), menyertakan objek relasi `item`, diurutkan dari `id` terbaru.
+      responses:
+        '200':
+          description: Daftar peminjaman aktif berhasil diambil.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Loan'
+              example:
+                - id: 12
+                  user_id: 1
+                  item_id: 3
+                  quantity: 2
+                  returned_at: null
+                  created_at: '2026-12-24T08:00:00.000000Z'
+                  updated_at: '2026-12-24T08:00:00.000000Z'
+                  item:
+                    id: 3
+                    name: Laptop ThinkPad
+                    quantity: 8
+                    location: Gudang A
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+    post:
+      tags: [Loans]
+      summary: Buat peminjaman barang baru
+      description: >
+        Mencatat peminjaman barang untuk user terautentikasi dan mengurangi `items.quantity`
+        secara atomik dalam satu transaksi database.
+        Urutan prioritas evaluasi error: autentikasi (`401`) -> validasi input (`422`) ->
+        cek duplikat pinjaman aktif (`409`) -> cek batas maksimal 2 pinjaman aktif (`422`) ->
+        cek kecukupan stok (`422`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLoanRequest'
+            example:
+              item_id: 3
+              quantity: 2
+      responses:
+        '201':
+          description: Peminjaman berhasil dibuat dan stok barang berkurang.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+              example:
+                id: 12
+                user_id: 1
+                item_id: 3
+                quantity: 2
+                returned_at: null
+                created_at: '2026-12-24T08:00:00.000000Z'
+                updated_at: '2026-12-24T08:00:00.000000Z'
+                item:
+                  id: 3
+                  name: Laptop ThinkPad
+                  quantity: 8
+                  location: Gudang A
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '409':
+          description: User masih memiliki peminjaman aktif untuk item yang sama.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+              example:
+                message: Anda masih memiliki peminjaman aktif untuk barang ini.
+        '422':
+          description: >
+            Validasi input gagal, batas maksimal 2 peminjaman aktif tercapai,
+            atau stok barang tidak mencukupi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaravelValidationError'
+              examples:
+                max_active_loans:
+                  summary: Melebihi batas 2 peminjaman aktif
+                  value:
+                    message: Maksimal 2 peminjaman aktif per pengguna.
+                    errors:
+                      item_id:
+                        - Anda sudah memiliki 2 peminjaman aktif.
+                insufficient_stock:
+                  summary: Stok barang tidak mencukupi
+                  value:
+                    message: Stok barang tidak mencukupi.
+                    errors:
+                      quantity:
+                        - Jumlah pinjam melebihi stok tersedia (2).
+                invalid_payload:
+                  summary: Validasi field gagal
+                  value:
+                    message: Validasi gagal
+                    errors:
+                      item_id:
+                        - The item id field is required.
+                      quantity:
+                        - The quantity field must be at least 1.
+
+  /loans/{loan}/return:
+    post:
+      tags: [Loans]
+      summary: Kembalikan barang yang sedang dipinjam
+      description: >
+        Menandai pinjaman milik user terautentikasi sebagai sudah dikembalikan dengan mengisi
+        `returned_at` dan mengembalikan `quantity` ke `items.quantity` secara atomik
+        dalam satu transaksi database.
+        Urutan prioritas evaluasi error: autentikasi (`401`) -> data ditemukan (`404`) ->
+        cek kepemilikan (`403`) -> cek sudah dikembalikan (`409`).
+      parameters:
+        - name: loan
+          in: path
+          required: true
+          description: ID peminjaman (`loans.id`).
+          schema:
+            type: integer
+            minimum: 1
+          example: 12
+      responses:
+        '200':
+          description: Barang berhasil dikembalikan dan stok bertambah kembali.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+              example:
+                id: 12
+                user_id: 1
+                item_id: 3
+                quantity: 2
+                returned_at: '2026-12-24T09:15:00.000000Z'
+                created_at: '2026-12-24T08:00:00.000000Z'
+                updated_at: '2026-12-24T09:15:00.000000Z'
+                item:
+                  id: 3
+                  name: Laptop ThinkPad
+                  quantity: 10
+                  location: Gudang A
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          description: Pinjaman milik pengguna lain.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+              example:
+                message: Anda tidak memiliki izin untuk mengembalikan peminjaman ini.
+        '404':
+          description: Data peminjaman tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+              example:
+                message: 'No query results for model [App\Models\Loan] 999'
+        '409':
+          description: Pinjaman sudah pernah dikembalikan sebelumnya.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+              example:
+                message: Peminjaman ini sudah dikembalikan sebelumnya.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  schemas:
+    CreateLoanRequest:
+      type: object
+      required:
+        - item_id
+        - quantity
+      properties:
+        item_id:
+          type: integer
+          minimum: 1
+          description: ID barang yang ada di tabel `items`.
+          example: 3
+        quantity:
+          type: integer
+          minimum: 1
+          description: Jumlah unit yang dipinjam (tidak boleh melebihi `items.quantity`).
+          example: 2
+
+    LoanItemSummary:
+      type: object
+      required: [id, name, quantity, location]
+      properties:
+        id:
+          type: integer
+          example: 3
+        name:
+          type: string
+          example: Laptop ThinkPad
+        quantity:
+          type: integer
+          description: Sisa stok barang saat ini di tabel `items`.
+          example: 8
+        location:
+          type: string
+          example: Gudang A
+
+    Loan:
+      type: object
+      required: [id, user_id, item_id, quantity, returned_at, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          example: 12
+        user_id:
+          type: integer
+          example: 1
+        item_id:
+          type: integer
+          example: 3
+        quantity:
+          type: integer
+          minimum: 1
+          example: 2
+        returned_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2026-12-24T08:00:00.000000Z'
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2026-12-24T08:00:00.000000Z'
+        item:
+          $ref: '#/components/schemas/LoanItemSummary'
+
+    MessageError:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          example: Terjadi kesalahan.
+
+    LaravelValidationError:
+      type: object
+      required: [message, errors]
+      properties:
+        message:
+          type: string
+          example: Validasi gagal
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example:
+            quantity:
+              - Jumlah pinjam melebihi stok tersedia (2).
+
+  responses:
+    UnauthorizedError:
+      description: Token Sanctum tidak ada atau tidak valid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MessageError'
+          example:
+            message: Unauthenticated.
