@@ -5,13 +5,16 @@ import api from '@/plugins/axios'
 import {
   Package, Plus, Pencil, Trash2, LogOut, Save, X, Search,
   Sparkles, Star, MapPin, Hash, AlertCircle, CheckCircle2,
-  LayoutDashboard, Boxes, WarehouseIcon, AlertTriangle
+  LayoutDashboard, Boxes, WarehouseIcon, AlertTriangle,
+  ArrowUpRight, RotateCcw, Clock, ClipboardList
 } from '@lucide/vue'
 
 const router = useRouter()
 
 // State
 const items = ref([])
+const loans = ref([])
+const loanQuantities = ref({})
 const form = ref({ name: '', quantity: 0, location: '' })
 const isEditing = ref(false)
 const currentId = ref(null)
@@ -20,13 +23,44 @@ const showDeleteModal = ref(false)
 const deleteTargetId = ref(null)
 const deleteTargetName = ref('')
 const isLoading = ref(false)
+const isLoansLoading = ref(false)
 
 // Toast
 const toast = ref({ show: false, message: '', type: 'success' })
+let toastTimer = null
 
 const showToast = (message, type = 'success') => {
   toast.value = { show: true, message, type }
-  setTimeout(() => { toast.value.show = false }, 3000)
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toast.value.show = false }, type === 'error' ? 4500 : 3000)
+}
+
+const getApiErrorMessage = (error, fallback = 'Terjadi kesalahan.') => {
+  const data = error?.response?.data
+  if (data?.errors && typeof data.errors === 'object') {
+    const firstKey = Object.keys(data.errors)[0]
+    const firstMsg = firstKey ? data.errors[firstKey]?.[0] : null
+    if (firstMsg) {
+      return data.message ? `${data.message} (${firstMsg})` : firstMsg
+    }
+  }
+  return data?.message || fallback
+}
+
+const getLoanQty = (itemId) => loanQuantities.value[itemId] ?? 1
+
+const setLoanQty = (itemId, value) => {
+  loanQuantities.value[itemId] = value === '' ? '' : Number(value)
+}
+
+const formatDateTime = (isoString) => {
+  if (!isoString) return '-'
+  const date = new Date(isoString)
+  if (Number.isNaN(date.getTime())) return isoString
+  return date.toLocaleString('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  })
 }
 
 // Validation
@@ -85,11 +119,28 @@ const fetchItems = async () => {
     const response = await api.get('/items')
     items.value = response.data
   } catch (error) {
-    showToast('Gagal mengambil data', 'error')
+    showToast(getApiErrorMessage(error, 'Gagal mengambil data'), 'error')
     console.error("Gagal mengambil data", error)
   } finally {
     isLoading.value = false
   }
+}
+
+const fetchLoans = async () => {
+  isLoansLoading.value = true
+  try {
+    const response = await api.get('/loans')
+    loans.value = response.data
+  } catch (error) {
+    showToast(getApiErrorMessage(error, 'Gagal mengambil daftar peminjaman'), 'error')
+    console.error("Gagal mengambil daftar peminjaman", error)
+  } finally {
+    isLoansLoading.value = false
+  }
+}
+
+const refreshData = async () => {
+  await Promise.all([fetchItems(), fetchLoans()])
 }
 
 // 2. CREATE & UPDATE
@@ -109,9 +160,9 @@ const saveItem = async () => {
     }
     form.value = { name: '', quantity: 0, location: '' }
     touched.value = { name: false, quantity: false, location: false }
-    fetchItems()
+    await fetchItems()
   } catch (error) {
-    showToast('Gagal menyimpan data', 'error')
+    showToast(getApiErrorMessage(error, 'Gagal menyimpan data'), 'error')
     console.error("Gagal menyimpan data", error)
   }
 }
@@ -144,14 +195,44 @@ const deleteItem = async () => {
   try {
     await api.delete(`/items/${deleteTargetId.value}`)
     showToast('Barang berhasil dihapus ✦')
-    fetchItems()
+    await fetchItems()
   } catch (error) {
-    showToast('Gagal menghapus data', 'error')
+    showToast(getApiErrorMessage(error, 'Gagal menghapus data'), 'error')
     console.error("Gagal menghapus data", error)
   } finally {
     showDeleteModal.value = false
     deleteTargetId.value = null
     deleteTargetName.value = ''
+  }
+}
+
+// 4. LOANS (PINJAM & KEMBALIKAN)
+const borrowItem = async (item) => {
+  const rawQty = loanQuantities.value[item.id] ?? 1
+  const quantity = rawQty === '' ? rawQty : Number(rawQty)
+
+  try {
+    await api.post('/loans', {
+      item_id: item.id,
+      quantity
+    })
+    showToast(`Berhasil meminjam ${quantity} "${item.name}" ✦`)
+    loanQuantities.value[item.id] = 1
+    await refreshData()
+  } catch (error) {
+    showToast(getApiErrorMessage(error, 'Gagal meminjam barang'), 'error')
+    console.error("Gagal meminjam barang", error)
+  }
+}
+
+const returnLoan = async (loan) => {
+  try {
+    await api.post(`/loans/${loan.id}/return`)
+    showToast(`Barang "${loan.item?.name || 'inventaris'}" berhasil dikembalikan ✦`)
+    await refreshData()
+  } catch (error) {
+    showToast(getApiErrorMessage(error, 'Gagal mengembalikan barang'), 'error')
+    console.error("Gagal mengembalikan barang", error)
   }
 }
 
@@ -168,7 +249,7 @@ const logout = async () => {
 }
 
 onMounted(() => {
-  fetchItems()
+  refreshData()
 })
 </script>
 
@@ -190,8 +271,7 @@ onMounted(() => {
     </Transition>
 
     <!-- ===== HEADER / NAVBAR ===== -->
-    <header class="sticky top-0 z-40 border-b border-[rgba(255,105,180,0.12)]"
-            style="background: rgba(13, 0, 26, 0.85); backdrop-filter: blur(16px);">
+    <header class="sticky top-0 z-40 border-b border-[rgba(255,105,180,0.12)] modal-glass-panel">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex items-center justify-between h-16">
           <!-- Brand -->
@@ -277,7 +357,7 @@ onMounted(() => {
                 Loc
               </span>
             </div>
-            <p class="font-pixel text-lg sm:text-xl text-white" style="text-shadow: 0 0 10px rgba(200,162,255,0.4)">{{ uniqueLocations }}</p>
+            <p class="font-pixel text-lg sm:text-xl text-white glow-lavender">{{ uniqueLocations }}</p>
             <p class="text-[0.7rem] text-[#c8a2ff]/40 mt-1">Lokasi Gudang</p>
           </div>
 
@@ -287,12 +367,12 @@ onMounted(() => {
               <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#ff4060]/20 to-[#ff0040]/10 flex items-center justify-center border border-[rgba(255,64,96,0.15)]">
                 <AlertTriangle class="w-4 h-4 text-[#ff6b8a]" />
               </div>
-              <span class="stat-badge" style="background:rgba(255,64,96,0.12);color:#ff6b8a;border:1px solid rgba(255,64,96,0.2)">
+              <span class="stat-badge stat-badge-danger">
                 <Star class="w-2.5 h-2.5" />
                 Alert
               </span>
             </div>
-            <p class="font-pixel text-lg sm:text-xl text-white" style="text-shadow: 0 0 10px rgba(255,64,96,0.4)">{{ lowStockItems }}</p>
+            <p class="font-pixel text-lg sm:text-xl text-white glow-danger">{{ lowStockItems }}</p>
             <p class="text-[0.7rem] text-[#c8a2ff]/40 mt-1">Stok Rendah (≤5)</p>
           </div>
         </div>
@@ -483,7 +563,7 @@ onMounted(() => {
                   <th>Nama Barang</th>
                   <th class="w-24">Jumlah</th>
                   <th>Lokasi</th>
-                  <th class="w-36 text-center">Aksi</th>
+                  <th class="min-w-[300px] text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -516,7 +596,25 @@ onMounted(() => {
                     </div>
                   </td>
                   <td>
-                    <div class="flex items-center justify-center gap-2">
+                    <div class="flex flex-wrap items-center justify-center gap-2">
+                      <input
+                        :value="getLoanQty(item.id)"
+                        @input="setLoanQty(item.id, $event.target.value)"
+                        type="number"
+                        min="1"
+                        class="input-y2k w-16 py-1.5 px-2 text-center text-xs"
+                        :aria-label="`Jumlah pinjam ${item.name}`"
+                        title="Jumlah pinjam"
+                      />
+                      <button
+                        type="button"
+                        @click="borrowItem(item)"
+                        class="btn-y2k btn-y2k-pink text-[0.6rem] py-1.5 px-3"
+                        title="Pinjam"
+                      >
+                        <ArrowUpRight class="w-3 h-3" />
+                        <span>Pinjam</span>
+                      </button>
                       <button
                         @click="editItem(item)"
                         class="btn-y2k btn-y2k-cyan text-[0.6rem] py-1.5 px-3"
@@ -546,6 +644,111 @@ onMounted(() => {
               Menampilkan <span class="text-[#00e5ff]">{{ filteredItems.length }}</span> dari <span class="text-[#00e5ff]">{{ items.length }}</span> barang
             </p>
             <Sparkles class="w-3 h-3 text-[#ff69b4]/30" />
+          </div>
+        </div>
+      </section>
+
+      <hr class="neon-divider" />
+
+      <!-- ===== ACTIVE LOANS SECTION ===== -->
+      <section>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-2">
+            <ClipboardList class="w-4 h-4 text-[#ff69b4]" />
+            <h2 class="font-pixel text-[0.5rem] text-[#ff69b4] text-glow-pink tracking-wider">
+              ✦ PEMINJAMAN AKTIF ✦
+            </h2>
+          </div>
+          <span class="stat-badge stat-badge-pink self-start sm:self-auto">
+            <Star class="w-2.5 h-2.5" />
+            {{ loans.length }} / 2 Aktif
+          </span>
+        </div>
+
+        <div class="glass-card overflow-hidden">
+          <!-- Loading -->
+          <div v-if="isLoansLoading" class="p-10 text-center">
+            <div class="inline-flex flex-col items-center gap-3">
+              <svg class="animate-spin h-7 w-7 text-[#00e5ff]" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"/>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+              </svg>
+              <span class="font-pixel text-[0.5rem] text-[#c8a2ff]/50 tracking-wider">LOADING...</span>
+            </div>
+          </div>
+
+          <!-- Empty state -->
+          <div v-else-if="loans.length === 0" class="p-10 text-center">
+            <div class="inline-flex flex-col items-center gap-3">
+              <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#00e5ff]/10 to-[#00b8d4]/5 flex items-center justify-center border border-[rgba(0,229,255,0.15)]">
+                <ClipboardList class="w-6 h-6 text-[#00e5ff]/40" />
+              </div>
+              <p class="font-pixel text-[0.5rem] text-[#c8a2ff]/40 tracking-wider">TIDAK ADA PINJAMAN AKTIF</p>
+              <p class="text-sm text-[#c8a2ff]/30">Klik tombol Pinjam pada tabel barang untuk mulai meminjam ✦</p>
+            </div>
+          </div>
+
+          <!-- Table -->
+          <div v-else class="table-container">
+            <table class="table-y2k">
+              <thead>
+                <tr>
+                  <th class="w-16">#</th>
+                  <th>Nama Barang</th>
+                  <th>Lokasi</th>
+                  <th class="w-24">Jumlah</th>
+                  <th>Waktu Pinjam</th>
+                  <th class="w-40 text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(loan, index) in loans" :key="loan.id">
+                  <td>
+                    <span class="font-pixel text-[0.55rem] text-[#c8a2ff]/50">
+                      {{ String(index + 1).padStart(2, '0') }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="flex items-center gap-2">
+                      <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#00e5ff]/15 to-[#00b8d4]/5 flex items-center justify-center border border-[rgba(0,229,255,0.12)] shrink-0">
+                        <Package class="w-3.5 h-3.5 text-[#00e5ff]/70" />
+                      </div>
+                      <span class="font-medium text-white/90">{{ loan.item?.name ?? '-' }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="flex items-center gap-1.5 text-[#c8a2ff]/70">
+                      <MapPin class="w-3 h-3 shrink-0" />
+                      <span>{{ loan.item?.location ?? '-' }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="stat-badge stat-badge-pink">
+                      {{ loan.quantity }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="flex items-center gap-1.5 text-[#c8a2ff]/70 text-sm">
+                      <Clock class="w-3 h-3 shrink-0" />
+                      <span>{{ formatDateTime(loan.created_at) }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="flex items-center justify-center">
+                      <button
+                        type="button"
+                        @click="returnLoan(loan)"
+                        class="btn-y2k btn-y2k-cyan text-[0.6rem] py-1.5 px-3"
+                        title="Kembalikan"
+                      >
+                        <RotateCcw class="w-3 h-3" />
+                        <span>Kembalikan</span>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>

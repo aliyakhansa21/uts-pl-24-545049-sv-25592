@@ -3,6 +3,8 @@
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
+use Prometheus\CollectorRegistry;
+use Prometheus\RenderTextFormat;
 
 Route::get('/health', function () {
     $health = [
@@ -36,4 +38,13 @@ Route::get('/health', function () {
     }
 
     return response()->json($health, $status_code);
+});
+
+Route::get('/metrics', function (CollectorRegistry $registry) {
+    $renderer = new RenderTextFormat();
+    return response(
+        $renderer->render($registry->getMetricFamilySamples()),
+        200,
+        ['Content-Type' => RenderTextFormat::MIME_TYPE]
+    );
 });
